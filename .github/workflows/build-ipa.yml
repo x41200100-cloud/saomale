@@ -1,0 +1,55 @@
+name: Build unsigned IPA
+
+"on":
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Restore app icon (stored as base64 text)
+        run: |
+          mkdir -p Saomale/Assets.xcassets/AppIcon.appiconset
+          base64 -D -i icon.b64.txt -o Saomale/Assets.xcassets/AppIcon.appiconset/icon-1024.png
+          ls -lh Saomale/Assets.xcassets/AppIcon.appiconset/icon-1024.png
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build (Release, unsigned)
+        run: |
+          xcodebuild \
+            -project Saomale.xcodeproj \
+            -scheme Saomale \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            build
+
+      - name: Package unsigned IPA
+        run: |
+          APP_PATH=$(find build/Build/Products/Release-iphoneos -maxdepth 1 -name "*.app" | head -n 1)
+          echo "App: $APP_PATH"
+          test -n "$APP_PATH"
+          rm -rf Payload Saomale-unsigned.ipa
+          mkdir Payload
+          cp -R "$APP_PATH" Payload/
+          zip -r Saomale-unsigned.ipa Payload
+          ls -lh Saomale-unsigned.ipa
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Saomale-unsigned-ipa
+          path: Saomale-unsigned.ipa
+          if-no-files-found: error
